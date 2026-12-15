@@ -8,6 +8,8 @@ import Invoice from '../accounts/models/Invoice.js';
 import Customer from '../crm/models/Customer.js';
 import Payment from '../accounts/models/Payment.js';
 import Quotation from '../sales/models/Quotation.js';
+import Item from '../item-master/models/Item.js';
+import InventoryItemBalance from '../inventory/models/InventoryItemBalance.js';
 import User from '../../models/User.js';
 import { seedPSeries } from '../../scripts/seedPSeries.js';
 
@@ -208,13 +210,44 @@ router.get('/production', async (req, res) => {
 
 router.get('/inventory', async (req, res) => {
   try {
+    const [items, balances] = await Promise.all([
+      Item.find({ isActive: true }).lean(),
+      InventoryItemBalance.find({}).lean()
+    ]);
+
+    const onHandByItem = new Map();
+    for (const b of balances) {
+      const k = String(b.itemId);
+      onHandByItem.set(k, (onHandByItem.get(k) || 0) + Number(b.qtyOnHand || 0));
+    }
+
+    const categoryGroups = {};
+    const materials = items.map(it => {
+      const cat = it.categoryName || it.itemType || 'Uncategorized';
+      const qtyOnHand = Number((onHandByItem.get(String(it._id)) || 0).toFixed(2));
+      const minQty = Number(it.minStockLevel || 0);
+      categoryGroups[cat] = (categoryGroups[cat] || 0) + 1;
+      return {
+        _id: it._id,
+        sku: it.sku,
+        materialName: it.name,
+        category: cat,
+        unit: it.baseUnit || 'Nos',
+        qtyOnHand,
+        minQty
+      };
+    });
+
+    const lowStock = materials.filter(m => m.qtyOnHand <= m.minQty);
+
     res.json({
-      totalStockItems: 0,
-      categoryGroups: {},
-      lowStock: []
+      totalStockItems: materials.length,
+      categoryGroups,
+      lowStock,
+      materials
     });
   } catch (err) {
-    res.status(550).json({ error: err.message });
+    res.status(500).json({ error: err.message });
   }
 });
 

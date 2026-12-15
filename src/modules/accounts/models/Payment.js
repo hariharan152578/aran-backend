@@ -3,9 +3,20 @@ import mongoose from 'mongoose';
 const PaymentSchema = new mongoose.Schema({
   paymentNumber: { type: String, required: true },
   receiptNumber: { type: String }, // kept synced for backward compatibility
+  paymentDirection: { type: String, enum: ['IN', 'OUT'], default: 'IN' },
   partyName: { type: String, required: true },
   customerId: { type: mongoose.Schema.Types.ObjectId, ref: 'Customer' },
   invoiceId: { type: mongoose.Schema.Types.ObjectId, ref: 'Invoice' }, // optional for legacy single-invoice
+  settledPurchaseInvoices: [{
+    purchaseInvoiceId: { type: mongoose.Schema.Types.ObjectId, ref: 'PurchaseInvoice' },
+    billNumber: String,
+    vendorInvoiceNo: String,
+    invoiceAmount: { type: Number, default: 0 },
+    amountPaid: { type: Number, default: 0 },
+    discount: { type: Number, default: 0 },
+    date: Date,
+    dueDate: Date
+  }],
   settledInvoices: [{
     invoiceId: { type: mongoose.Schema.Types.ObjectId, ref: 'Invoice' },
     orderId: { type: mongoose.Schema.Types.ObjectId, ref: 'Order' },
@@ -26,6 +37,9 @@ const PaymentSchema = new mongoose.Schema({
   paymentMethod: { type: String, default: 'Cash' },
   paymentMode: { type: String, default: 'Cash' }, // Cash, UPI, Card, Netbanking, Bank Transfer, Cheque
   paymentReceivedIn: { type: String }, // Account / Bank / UPI ID
+  posSessionId: { type: mongoose.Schema.Types.ObjectId, ref: 'POSSession' },
+  isReversed: { type: Boolean, default: false },
+  reversalRef: { type: String, default: '' },
   notes: { type: String }
 }, { timestamps: true });
 

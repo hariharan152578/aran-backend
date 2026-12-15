@@ -7,6 +7,16 @@ import Account from './models/Account.js';
 import AccountTransaction from './models/AccountTransaction.js';
 import Order from '../sales/models/Order.js';
 import Quotation from '../sales/models/Quotation.js';
+import { computeAllAccountBalances } from './services/cashBankService.js';
+import {
+  ensureDefaultChartOfAccounts,
+  getSystemAccountByCode,
+  postJournalEntry,
+  postSalesInvoiceJournal,
+  postCustomerReceiptJournal,
+  postSupplierPaymentJournal,
+  postExpenseJournal
+} from '../accounting/services/accountingPostingService.js';
 
 const router = express.Router();
 
@@ -145,6 +155,13 @@ router.post('/invoices', async (req, res) => {
         });
         await tx.save();
       }
+      try { await postCustomerReceiptJournal(payment, 'Sales'); } catch (glErr) {
+        console.warn('GL sync skipped for invoice payment:', glErr.message);
+      }
+    }
+
+    try { await postSalesInvoiceJournal(data, 'Sales'); } catch (glErr) {
+      console.warn('GL sync skipped for invoice:', glErr.message);
     }
 
     res.status(201).json(data);
@@ -154,15 +171,22 @@ router.post('/invoices', async (req, res) => {
 });
 
 // PAYMENTS
+async function getNextPaymentNumber() {
+  const allPmts = await Payment.find({}, { paymentNumber: 1, receiptNumber: 1 });
+  let maxNum = 35620;
+  for (const p of allPmts) {
+    const v1 = parseInt(p.paymentNumber, 10);
+    const v2 = parseInt(p.receiptNumber, 10);
+    if (!isNaN(v1) && v1 > maxNum) maxNum = v1;
+    if (!isNaN(v2) && v2 > maxNum) maxNum = v2;
+  }
+  return String(maxNum + 1);
+}
+
 router.get('/payments/next-number', async (req, res) => {
   try {
-    const allPmts = await Payment.find({}, { paymentNumber: 1, receiptNumber: 1 });
-    let maxNum = 35620;
-    for (const p of allPmts) {
-      const val = parseInt(p.paymentNumber || p.receiptNumber, 10);
-      if (!isNaN(val) && val > maxNum) maxNum = val;
-    }
-    res.json({ nextNumber: String(maxNum + 1) });
+    const nextNumber = await getNextPaymentNumber();
+    res.json({ nextNumber });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -288,16 +312,15 @@ router.post('/payments', async (req, res) => {
     const actualAmount = Number(amountReceived ?? amountPaid ?? 0);
     const actualMode = paymentMode || paymentMethod || 'Cash';
 
-    // Auto-generate payment number if not provided
-    let num = paymentNumber;
+    // Auto-generate payment number if not provided or if already used
+    let num = paymentNumber ? String(paymentNumber).trim() : '';
     if (!num) {
-      const allPmts = await Payment.find({}, { paymentNumber: 1, receiptNumber: 1 });
-      let maxNum = 35620;
-      for (const p of allPmts) {
-        const val = parseInt(p.paymentNumber || p.receiptNumber, 10);
-        if (!isNaN(val) && val > maxNum) maxNum = val;
+      num = await getNextPaymentNumber();
+    } else {
+      const dup = await Payment.exists({ $or: [{ paymentNumber: num }, { receiptNumber: num }] });
+      if (dup) {
+        num = await getNextPaymentNumber();
       }
-      num = String(maxNum + 1);
     }
 
     let actualPartyName = partyName;
@@ -513,6 +536,16 @@ router.post('/payments', async (req, res) => {
       await tx.save();
     }
 
+    try {
+      if (payment.paymentDirection === 'OUT') {
+        await postSupplierPaymentJournal(payment, 'Accounts');
+      } else {
+        await postCustomerReceiptJournal(payment, 'Accounts');
+      }
+    } catch (glErr) {
+      console.warn('GL sync skipped for payment:', glErr.message);
+    }
+
     res.status(201).json(payment);
   } catch (err) {
     console.error('Payment creation error:', err);
@@ -683,6 +716,10 @@ router.post('/expenses', async (req, res) => {
       await tx.save();
     }
 
+    try { await postExpenseJournal(data, 'Accounts'); } catch (glErr) {
+      console.warn('GL sync skipped for expense:', glErr.message);
+    }
+
     res.status(201).json(data);
   } catch (err) {
     res.status(400).json({ error: err.message });
@@ -705,73 +742,8 @@ router.delete('/expenses/:id', async (req, res) => {
 // ==================== CASH & BANK ACCOUNTS ====================
 router.get('/bank-accounts', async (req, res) => {
   try {
-    let accounts = await Account.find().sort({ createdAt: 1 });
-
-    // Ensure default Cash account exists
-    let cashAccount = accounts.find(a => a.type === 'Cash' || a.name.toLowerCase().includes('cash'));
-    if (!cashAccount) {
-      cashAccount = await Account.findOne({ $or: [{ type: 'Cash' }, { name: /cash/i }] });
-      if (!cashAccount) {
-        cashAccount = new Account({
-          name: 'Cash in hand',
-          type: 'Cash',
-          openingBalance: 0,
-          asOfDate: new Date(),
-          isDefault: false
-        });
-        await cashAccount.save();
-        accounts = await Account.find().sort({ createdAt: 1 });
-      }
-    }
-
-    if (cashAccount) {
-      // Heal any cash transactions erroneously linked to non-cash bank accounts
-      await AccountTransaction.updateMany(
-        { mode: 'Cash', accountId: { $ne: cashAccount._id } },
-        { $set: { accountId: cashAccount._id, accountName: cashAccount.name } }
-      );
-    }
-
-    // Calculate current balance for each account
-    const accountsWithBalances = await Promise.all(accounts.map(async (acc) => {
-      const accObj = acc.toObject();
-
-      const txns = await AccountTransaction.find({ accountId: acc._id });
-      const referencedPaymentIds = new Set(txns.filter(t => t.referencePaymentId).map(t => String(t.referencePaymentId)));
-      const referencedExpenseIds = new Set(txns.filter(t => t.referenceExpenseId).map(t => String(t.referenceExpenseId)));
-
-      const totalTxReceived = txns.reduce((sum, t) => sum + (Number(t.receivedAmount) || 0), 0);
-      const totalTxPaid = txns.reduce((sum, t) => sum + (Number(t.paidAmount) || 0), 0);
-
-      // Raw payments (deduplicated against referencedPaymentIds to prevent double counting)
-      const isCash = acc.type === 'Cash' || acc.name.toLowerCase().includes('cash');
-      const rawPayments = await Payment.find(
-        isCash 
-          ? { $or: [{ paymentReceivedIn: acc.name }, { paymentMode: 'Cash' }, { paymentMethod: 'Cash' }] }
-          : { paymentReceivedIn: acc.name, paymentMode: { $ne: 'Cash' }, paymentMethod: { $ne: 'Cash' } }
-      );
-      const unlinkedPayments = rawPayments.filter(p => !referencedPaymentIds.has(String(p._id)));
-      const totalUnlinkedPaymentsReceived = unlinkedPayments.reduce((sum, p) => sum + (Number(p.amountReceived) || Number(p.amountPaid) || 0), 0);
-
-      // Raw expenses (deduplicated against referencedExpenseIds)
-      const rawExpenses = await Expense.find(
-        isCash
-          ? { $or: [{ paidFromAccount: acc.name }, { paymentMethod: 'Cash' }, { paymentMethod: acc.name }] }
-          : { paidFromAccount: acc.name, paymentMethod: { $ne: 'Cash' } }
-      );
-      const unlinkedExpenses = rawExpenses.filter(e => !referencedExpenseIds.has(String(e._id)));
-      const totalUnlinkedExpenses = unlinkedExpenses.reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
-
-      accObj.currentBalance = (Number(acc.openingBalance) || 0) + totalTxReceived + totalUnlinkedPaymentsReceived - totalTxPaid - totalUnlinkedExpenses;
-      return accObj;
-    }));
-
-    const totalBalance = accountsWithBalances.reduce((sum, a) => sum + (Number(a.currentBalance) || 0), 0);
-
-    res.json({
-      totalBalance,
-      accounts: accountsWithBalances
-    });
+    const result = await computeAllAccountBalances();
+    res.json(result);
   } catch (err) {
     console.error('Error fetching bank accounts:', err);
     res.status(500).json({ error: err.message });
@@ -836,17 +808,18 @@ router.get('/bank-accounts/:id/transactions', async (req, res) => {
     const referencedPaymentIds = new Set(txns.filter(t => t.referencePaymentId).map(t => String(t.referencePaymentId)));
     const referencedExpenseIds = new Set(txns.filter(t => t.referenceExpenseId).map(t => String(t.referenceExpenseId)));
 
+    const accKeys = [acc.name, String(acc._id)];
     const rawPayments = await Payment.find(
       isCash
-        ? { $or: [{ paymentReceivedIn: acc.name }, { paymentMode: 'Cash' }, { paymentMethod: 'Cash' }] }
-        : { paymentReceivedIn: acc.name, paymentMode: { $ne: 'Cash' }, paymentMethod: { $ne: 'Cash' } }
+        ? { $or: [{ paymentReceivedIn: { $in: accKeys } }, { paymentMode: 'Cash' }, { paymentMethod: 'Cash' }] }
+        : { paymentReceivedIn: { $in: accKeys }, paymentMode: { $ne: 'Cash' }, paymentMethod: { $ne: 'Cash' } }
     ).sort({ paymentDate: 1, createdAt: 1 });
     const unlinkedPayments = rawPayments.filter(p => !referencedPaymentIds.has(String(p._id)));
 
     const rawExpenses = await Expense.find(
       isCash
-        ? { $or: [{ paidFromAccount: acc.name }, { paymentMethod: 'Cash' }, { paymentMethod: acc.name }] }
-        : { paidFromAccount: acc.name, paymentMethod: { $ne: 'Cash' } }
+        ? { $or: [{ paidFromAccount: { $in: accKeys } }, { paymentMethod: 'Cash' }, { paymentMethod: acc.name }] }
+        : { paidFromAccount: { $in: accKeys }, paymentMethod: { $ne: 'Cash' } }
     ).sort({ date: 1, createdAt: 1 });
     const unlinkedExpenses = rawExpenses.filter(e => !referencedExpenseIds.has(String(e._id)));
 
@@ -950,6 +923,36 @@ router.post('/bank-accounts/adjust', async (req, res) => {
     });
     await tx.save();
 
+    // Sync to General Ledger (Chart of Accounts 1001/1002 vs 3001 Owner's Capital)
+    try {
+      await ensureDefaultChartOfAccounts();
+      const targetCoa = await getSystemAccountByCode(acc.type === 'Cash' ? '1001' : '1002');
+      const capitalCoa = await getSystemAccountByCode('3001');
+      if (targetCoa && capitalCoa) {
+        await postJournalEntry({
+          journalDate: date ? new Date(date) : new Date(),
+          journalType: 'Adjustment',
+          referenceNumber: txnNo,
+          description: `${isAdd ? 'Cash/Bank Deposit' : 'Cash/Bank Withdrawal'}: ${acc.name}${remarks ? ` (${remarks})` : ''}`,
+          sourceModule: 'Accounts',
+          sourceDocumentType: 'CashBankAdjustment',
+          sourceDocumentId: tx._id,
+          idempotencyKey: `CB-ADJ-${tx._id}`,
+          lines: isAdd
+            ? [
+                { accountId: targetCoa._id, debitAmount: amt, creditAmount: 0, description: acc.name },
+                { accountId: capitalCoa._id, debitAmount: 0, creditAmount: amt, description: 'Capital / Adjustment' }
+              ]
+            : [
+                { accountId: capitalCoa._id, debitAmount: amt, creditAmount: 0, description: 'Withdrawal / Drawings' },
+                { accountId: targetCoa._id, debitAmount: 0, creditAmount: amt, description: acc.name }
+              ]
+        }, 'Cash & Bank');
+      }
+    } catch (glErr) {
+      console.warn('GL sync skipped for bank adjustment:', glErr.message);
+    }
+
     res.status(201).json(tx);
   } catch (err) {
     res.status(400).json({ error: err.message });
@@ -1001,6 +1004,33 @@ router.post('/bank-accounts/transfer', async (req, res) => {
       remarks: remarks || ''
     });
     await txIn.save();
+
+    // Sync to General Ledger as a Contra Journal Entry
+    try {
+      await ensureDefaultChartOfAccounts();
+      const cashCoa = await getSystemAccountByCode('1001');
+      const bankCoa = await getSystemAccountByCode('1002');
+      const fromCoaId = fromAcc.type === 'Cash' ? cashCoa?._id : bankCoa?._id;
+      const toCoaId = toAcc.type === 'Cash' ? cashCoa?._id : bankCoa?._id;
+      if (fromCoaId && toCoaId) {
+        await postJournalEntry({
+          journalDate: date ? new Date(date) : new Date(),
+          journalType: 'Contra',
+          referenceNumber: txnNo,
+          description: `Transfer ${fromAcc.name} -> ${toAcc.name}${remarks ? ` (${remarks})` : ''}`,
+          sourceModule: 'Accounts',
+          sourceDocumentType: 'CashBankTransfer',
+          sourceDocumentId: txOut._id,
+          idempotencyKey: `CB-TRF-${txOut._id}`,
+          lines: [
+            { accountId: toCoaId, debitAmount: amt, creditAmount: 0, description: `Transfer in: ${toAcc.name}` },
+            { accountId: fromCoaId, debitAmount: 0, creditAmount: amt, description: `Transfer out: ${fromAcc.name}` }
+          ]
+        }, 'Cash & Bank');
+      }
+    } catch (glErr) {
+      console.warn('GL sync skipped for bank transfer:', glErr.message);
+    }
 
     res.status(201).json({ txOut, txIn });
   } catch (err) {

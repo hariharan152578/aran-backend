@@ -10,6 +10,9 @@ const ExpenseSchema = new mongoose.Schema({
   paymentMethod: { type: String, default: 'Cash' },
   paidFromAccount: { type: String },
   paidFromAccountId: { type: mongoose.Schema.Types.ObjectId, ref: 'Account' },
+  expenseAccountId: { type: mongoose.Schema.Types.ObjectId, ref: 'ChartOfAccount' },
+  journalEntryId: { type: mongoose.Schema.Types.ObjectId, ref: 'JournalEntry' },
+  approvalStatus: { type: String, enum: ['Draft', 'Approved', 'Posted'], default: 'Posted' },
   notes: { type: String }
 }, { timestamps: true });
 

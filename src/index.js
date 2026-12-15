@@ -5,6 +5,11 @@ import cors from 'cors';
 import dotenv from 'dotenv';
 import connectDB from './config/db.js';
 import authRoutes from './routes/auth.js';
+import {
+  ENTERPRISE_DOMAINS,
+  LEGACY_MODULE_ALIASES,
+  getMountedModuleList
+} from './modules/moduleRegistry.js';
 
 dotenv.config();
 
@@ -35,24 +40,35 @@ app.use(express.urlencoded({ extended: true, limit: '100mb' }));
 app.use('/api/auth', authRoutes);
 app.use('/auth', authRoutes);
 
-// Register manufacturing modules dynamically
-const modules = [
-  'crm', 'configuration', 'sales', 'production',
-  'dispatch', 'installation',
-  'service', 'accounts', 'reports', 'admin',
-  'sheets'
-];
+// Register manufacturing modules dynamically from the central Enterprise Registry
+const modules = getMountedModuleList();
+const loadedModules = [];
+const failedModules = [];
 
 for (const mod of modules) {
   try {
     const { default: router } = await import(`./modules/${mod}/router.js`);
     app.use(`/api/${mod}`, router);
     app.use(`/${mod}`, router);
+    loadedModules.push(mod);
     console.log(`[MODULE] Loaded /api/${mod} and /${mod}`);
   } catch (err) {
+    failedModules.push({ module: mod, error: err.message });
     console.error(`[ERROR] Failed to load module ${mod}:`, err);
   }
 }
+
+// Enterprise Module Registry & Health Discovery Endpoint
+app.get(['/api/system/modules', '/system/modules'], (req, res) => {
+  res.json({
+    totalMounted: loadedModules.length,
+    failedCount: failedModules.length,
+    loadedModules,
+    failedModules,
+    domains: ENTERPRISE_DOMAINS,
+    legacyAliases: LEGACY_MODULE_ALIASES
+  });
+});
 
 // Ping Route
 app.get(['/api/ping', '/ping'], (req, res) => {

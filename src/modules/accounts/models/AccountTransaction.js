@@ -6,7 +6,7 @@ const AccountTransactionSchema = new mongoose.Schema({
   date: { type: Date, default: Date.now },
   type: { 
     type: String, 
-    enum: ['Payment In', 'Expense', 'Add Money', 'Reduce Money', 'Transfer In', 'Transfer Out', 'Opening Balance'], 
+    enum: ['Payment In', 'Payment Out', 'Expense', 'Add Money', 'Reduce Money', 'Transfer In', 'Transfer Out', 'Opening Balance'], 
     required: true 
   },
   txnNo: { type: String },

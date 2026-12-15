@@ -12,6 +12,7 @@ import ProductionCard from '../production/models/ProductionCard.js';
 import DispatchOrder from '../dispatch/models/DispatchOrder.js';
 import Account from '../accounts/models/Account.js';
 import AccountTransaction from '../accounts/models/AccountTransaction.js';
+import commercialRouter from './commercialRouter.js';
 
 const router = express.Router();
 
@@ -1081,5 +1082,7 @@ router.post('/accessory-defaults', async (req, res) => {
     res.status(500).json({ error: 'Failed to save accessory defaults', details: err.message });
   }
 });
+
+router.use(commercialRouter);
 
 export default router;

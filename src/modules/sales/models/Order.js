@@ -64,7 +64,13 @@ const OrderSchema = new mongoose.Schema({
   totalQty: { type: Number, default: 0 },
   taxRate: { type: Number, default: 0 },
   taxAmount: { type: Number, default: 0 },
-  roundOff: { type: Number, default: 0 }
+  roundOff: { type: Number, default: 0 },
+  customerId: { type: mongoose.Schema.Types.ObjectId, ref: 'Customer' },
+  warehouseId: { type: mongoose.Schema.Types.ObjectId, ref: 'Warehouse' },
+  fulfilmentStatus: { type: String, enum: ['Unfulfilled', 'Reserved', 'Partially Fulfilled', 'Fulfilled'], default: 'Unfulfilled' },
+  invoiceStatus: { type: String, enum: ['Unbilled', 'Partially Invoiced', 'Fully Invoiced'], default: 'Unbilled' },
+  invoicedAmount: { type: Number, default: 0 },
+  reservedStockIds: [{ type: mongoose.Schema.Types.ObjectId, ref: 'StockReservation' }]
 }, { timestamps: true });
 
 export default mongoose.model('Order', OrderSchema);

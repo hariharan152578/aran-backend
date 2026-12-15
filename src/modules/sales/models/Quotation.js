@@ -93,7 +93,13 @@ const QuotationSchema = new mongoose.Schema({
   paymentTerms: { type: String, default: '1. Payment Terms : 60% Advance, Balance : 40% @ time of dispatch' },
 
   totalAmount: { type: Number, default: 0 }, // final calculated total
-  orderRef: { type: String }
+  orderRef: { type: String },
+  customerId: { type: mongoose.Schema.Types.ObjectId, ref: 'Customer' },
+  validUntil: { type: Date },
+  revisionNumber: { type: Number, default: 1 },
+  acceptedAt: { type: Date },
+  rejectedAt: { type: Date },
+  convertedSalesOrderId: { type: mongoose.Schema.Types.ObjectId, ref: 'Order' }
 }, { timestamps: true });
 
 export default mongoose.model('Quotation', QuotationSchema);
