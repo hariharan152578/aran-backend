@@ -342,20 +342,20 @@ router.get('/master-card-settings', async (req, res) => {
 
 router.put('/master-card-settings', async (req, res) => {
   try {
-    const payload = req.body || {};
-    inMemoryMasterCardSettings = { ...inMemoryMasterCardSettings, ...payload };
+    const { _id, __v, createdAt, updatedAt, ...cleanPayload } = req.body || {};
+    inMemoryMasterCardSettings = { ...inMemoryMasterCardSettings, ...cleanPayload };
     if (mongoose.connection?.readyState === 1) {
       const updated = await MasterCardSettings.findOneAndUpdate(
         { key: 'global_master_card' },
-        { $set: payload },
+        { $set: cleanPayload },
         { upsert: true, new: true, setDefaultsOnInsert: true }
       ).lean();
-      return res.json(updated);
+      return res.json({ ...updated, success: true });
     }
   } catch (err) {
     console.warn('Error updating MasterCardSettings in DB, falling back to in-memory:', err.message);
   }
-  res.json(inMemoryMasterCardSettings);
+  res.json({ ...inMemoryMasterCardSettings, success: true });
 });
 
 // Endpoint to execute the Calculation Engine and generate a Production Card from an Order
