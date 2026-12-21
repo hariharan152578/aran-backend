@@ -415,6 +415,30 @@ router.get('/orders/set-stats', async (req, res) => {
   }
 });
 
+router.delete('/orders/:id', async (req, res) => {
+  try {
+    const paramId = req.params.id;
+    const query = mongoose.Types.ObjectId.isValid(paramId)
+      ? { $or: [{ _id: paramId }, { id: paramId }] }
+      : { $or: [{ id: paramId }, { orderNumber: paramId }] };
+
+    const order = await Order.findOne(query);
+    if (!order) return res.status(404).json({ error: 'Order not found' });
+
+    const cardCriteria = [{ orderId: order._id }];
+    if (order.id) cardCriteria.push({ orderId: order.id }, { orderNumber: order.id });
+    if (order.orderNumber) cardCriteria.push({ orderNumber: order.orderNumber });
+    if (order.productionCardNo) cardCriteria.push({ productionCardNo: order.productionCardNo });
+
+    await ProductionCard.deleteMany({ $or: cardCriteria });
+    await Order.deleteOne({ _id: order._id });
+
+    res.json({ success: true, deletedOrderId: order._id, orderNumber: order.orderNumber || order.id });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to delete order', details: err.message });
+  }
+});
+
 router.post('/orders', async (req, res) => {
   try {
     let orderId = req.body.id;
