@@ -1,8 +1,106 @@
 import express from 'express';
 import User from '../../models/User.js';
 import AuditLog from './models/AuditLog.js';
+import Role from './models/Role.js';
 
 const router = express.Router();
+
+const DEFAULT_ROLES = [
+  { name: 'Admin', description: 'Full access to configuration, parameters, backup/restore, audit logs, and users.', level: 10, isSystem: true },
+  { name: 'Management', description: 'Executive oversight across all dashboards, approvals, and financial reports.', level: 9, isSystem: true },
+  { name: 'Production', description: 'Generate workstation cutting sheets, view BOM requirements, complete QC cycles.', level: 6, isSystem: true },
+  { name: 'Sales', description: 'Create and submit window orders, configure item twin parameters, issue quotes.', level: 5, isSystem: true },
+  { name: 'Accounts', description: 'Track cleared inward payments, view invoices, log expenses, review statements.', level: 4, isSystem: true },
+  { name: 'Store', description: 'Update inventory physical stock levels, record GRN deliveries, reorder alerts.', level: 3, isSystem: true },
+  { name: 'Installation', description: 'Manage installation teams, site completion, and service handovers.', level: 3, isSystem: true }
+];
+
+async function ensureDefaultRoles() {
+  const count = await Role.countDocuments();
+  if (count === 0) {
+    await Role.insertMany(DEFAULT_ROLES);
+  }
+}
+
+// ROLES & PERMISSIONS (RBAC)
+router.get('/roles', async (req, res) => {
+  try {
+    await ensureDefaultRoles();
+    const roles = await Role.find().sort({ level: -1, name: 1 }).lean();
+    res.json(roles);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.get('/roles/by-name/:name', async (req, res) => {
+  try {
+    await ensureDefaultRoles();
+    const name = decodeURIComponent(req.params.name || '').trim();
+    const role = await Role.findOne({ name: new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') }).lean();
+    if (!role) return res.status(404).json({ error: 'Role not found' });
+    res.json(role);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.post('/roles', async (req, res) => {
+  try {
+    const { name, description = '', level = 5, pagePermissions = {} } = req.body;
+    if (!name || !String(name).trim()) {
+      return res.status(400).json({ error: 'Role name is required' });
+    }
+    const existing = await Role.findOne({ name: new RegExp(`^${String(name).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') });
+    if (existing) {
+      return res.status(409).json({ error: `Role "${name}" already exists` });
+    }
+    const role = await Role.create({
+      name: String(name).trim(),
+      description,
+      level: Number(level || 5),
+      isSystem: false,
+      pagePermissions
+    });
+    res.status(201).json(role);
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+router.put('/roles/:id', async (req, res) => {
+  try {
+    const role = await Role.findById(req.params.id);
+    if (!role) return res.status(404).json({ error: 'Role not found' });
+    const { name, description, level, isActive, pagePermissions } = req.body;
+    if (name !== undefined && !role.isSystem) role.name = String(name).trim();
+    if (description !== undefined) role.description = description;
+    if (level !== undefined) role.level = Number(level);
+    if (isActive !== undefined) role.isActive = Boolean(isActive);
+    if (pagePermissions !== undefined) {
+      role.pagePermissions = pagePermissions;
+      role.markModified('pagePermissions');
+    }
+    await role.save();
+    res.json(role);
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+router.delete('/roles/:id', async (req, res) => {
+  try {
+    const role = await Role.findById(req.params.id);
+    if (!role) return res.status(404).json({ error: 'Role not found' });
+    if (role.isSystem || role.name.toLowerCase() === 'admin') {
+      return res.status(400).json({ error: 'System roles cannot be deleted' });
+    }
+    await Role.deleteOne({ _id: role._id });
+    res.json({ success: true, deletedRole: role.name });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
 
 
 
@@ -23,6 +121,32 @@ router.post('/users', async (req, res) => {
     res.status(201).json(data);
   } catch (err) {
     res.status(400).json({ error: err.message });
+  }
+});
+
+router.put('/users/:id', async (req, res) => {
+  try {
+    const user = await User.findById(req.params.id);
+    if (!user) return res.status(404).json({ error: 'User not found' });
+    if (req.body.name !== undefined) user.name = req.body.name;
+    if (req.body.role !== undefined) user.role = req.body.role;
+    if (req.body.isActive !== undefined) user.isActive = req.body.isActive;
+    if (req.body.password) user.password = req.body.password;
+    await user.save();
+    const out = user.toObject();
+    delete out.password;
+    res.json(out);
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+router.delete('/users/:id', async (req, res) => {
+  try {
+    await User.deleteOne({ _id: req.params.id });
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
   }
 });
 

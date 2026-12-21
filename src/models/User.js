@@ -23,10 +23,8 @@ const userSchema = new mongoose.Schema({
   role: {
     type: String,
     required: [true, 'Role is required'],
-    enum: {
-      values: ['Admin', 'Sales', 'Accounts', 'Production', 'Store', 'Installation', 'Management'],
-      message: '{VALUE} is not a valid role'
-    }
+    trim: true,
+    default: 'Sales'
   },
   isActive: {
     type: String,
