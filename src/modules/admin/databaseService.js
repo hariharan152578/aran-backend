@@ -107,8 +107,46 @@ const KNOWN_COLLECTIONS = {
   configuration_nodes: { displayName: 'Config Graph Nodes', schema: 'ConfigNode', module: 'Master Configuration', severity: 'OPERATIONAL DATA' },
   configuration_graph_nodes: { displayName: 'Graph Nodes', schema: 'GraphNode', module: 'Master Configuration', severity: 'OPERATIONAL DATA' },
   configuration_graph_edges: { displayName: 'Graph Edges', schema: 'GraphEdge', module: 'Master Configuration', severity: 'OPERATIONAL DATA' },
-  configurations: { displayName: 'Saved Configurations', schema: 'Configuration', module: 'Production & Manufacturing', severity: 'OPERATIONAL DATA' },
+  configurations: { displayName: 'Saved Configurations', schema: 'Configuration', module: 'Master Configuration', severity: 'CRITICAL MASTER' },
   productioncards: { displayName: 'Production Job Cards', schema: 'ProductionCard', module: 'Production & Manufacturing', severity: 'OPERATIONAL DATA' },
+  productionmaterialrequirements: { displayName: 'Production Material Requirements', schema: 'ProductionMaterialRequirement', module: 'Production & Manufacturing', severity: 'OPERATIONAL DATA' },
+  manufacturingproductionlinks: { displayName: 'Manufacturing Production Links', schema: 'ManufacturingProductionLink', module: 'Production & Manufacturing', severity: 'OPERATIONAL DATA' },
+  materialissues: { displayName: 'Material Issues', schema: 'MaterialIssue', module: 'Production & Manufacturing', severity: 'OPERATIONAL DATA' },
+  materialreturns: { displayName: 'Material Returns', schema: 'MaterialReturn', module: 'Production & Manufacturing', severity: 'OPERATIONAL DATA' },
+  productionconsumptions: { displayName: 'Production Consumptions', schema: 'ProductionConsumption', module: 'Production & Manufacturing', severity: 'OPERATIONAL DATA' },
+  productioncostsheets: { displayName: 'Production Cost Sheets', schema: 'ProductionCostSheet', module: 'Production & Manufacturing', severity: 'OPERATIONAL DATA' },
+  productionscraps: { displayName: 'Production Scrap Records', schema: 'ProductionScrap', module: 'Production & Manufacturing', severity: 'OPERATIONAL DATA' },
+  finishedgoodsreceipts: { displayName: 'Finished Goods Receipts', schema: 'FinishedGoodsReceipt', module: 'Production & Manufacturing', severity: 'OPERATIONAL DATA' },
+  goodsreceipts: { displayName: 'Goods Receipts', schema: 'GoodsReceipt', module: 'Inventory & Procurement', severity: 'OPERATIONAL DATA' },
+  purchaseinvoices: { displayName: 'Purchase Invoices', schema: 'PurchaseInvoice', module: 'Inventory & Procurement', severity: 'OPERATIONAL DATA' },
+  purchaserequisitions: { displayName: 'Purchase Requisitions', schema: 'PurchaseRequisition', module: 'Inventory & Procurement', severity: 'OPERATIONAL DATA' },
+  purchasereturns: { displayName: 'Purchase Returns', schema: 'PurchaseReturn', module: 'Inventory & Procurement', severity: 'OPERATIONAL DATA' },
+  purchasedebitnotes: { displayName: 'Purchase Debit Notes', schema: 'PurchaseDebitNote', module: 'Inventory & Procurement', severity: 'OPERATIONAL DATA' },
+  inventoryitembalances: { displayName: 'Inventory Item Balances', schema: 'InventoryItemBalance', module: 'Inventory & Procurement', severity: 'OPERATIONAL DATA' },
+  inventorymovements: { displayName: 'Inventory Stock Movements', schema: 'InventoryMovement', module: 'Inventory & Procurement', severity: 'OPERATIONAL DATA' },
+  stockadjustments: { displayName: 'Stock Adjustments', schema: 'StockAdjustment', module: 'Inventory & Procurement', severity: 'OPERATIONAL DATA' },
+  stockreservations: { displayName: 'Stock Reservations', schema: 'StockReservation', module: 'Inventory & Procurement', severity: 'OPERATIONAL DATA' },
+  stocktransfers: { displayName: 'Stock Transfers', schema: 'StockTransfer', module: 'Inventory & Procurement', severity: 'OPERATIONAL DATA' },
+  salescreditnotes: { displayName: 'Sales Credit Notes', schema: 'SalesCreditNote', module: 'Sales & Transactions', severity: 'OPERATIONAL DATA' },
+  possessions: { displayName: 'POS Sessions', schema: 'POSSession', module: 'Sales & Transactions', severity: 'OPERATIONAL DATA' },
+  journalentries: { displayName: 'Journal Entries', schema: 'JournalEntry', module: 'Accounts & Ledger', severity: 'OPERATIONAL DATA' },
+  journalentrylines: { displayName: 'Journal Entry Lines', schema: 'JournalEntryLine', module: 'Accounts & Ledger', severity: 'OPERATIONAL DATA' },
+  incomerecords: { displayName: 'Income Records', schema: 'IncomeRecord', module: 'Accounts & Ledger', severity: 'OPERATIONAL DATA' },
+  bankreconciliations: { displayName: 'Bank Reconciliations', schema: 'BankReconciliation', module: 'Accounts & Ledger', severity: 'OPERATIONAL DATA' },
+  gstledgerentries: { displayName: 'GST Ledger Entries', schema: 'GSTLedgerEntry', module: 'Accounts & Ledger', severity: 'OPERATIONAL DATA' },
+  gstr2brecords: { displayName: 'GSTR-2B Records', schema: 'GSTR2BRecord', module: 'Accounts & Ledger', severity: 'OPERATIONAL DATA' },
+  gstreturns: { displayName: 'GST Returns', schema: 'GSTReturn', module: 'Accounts & Ledger', severity: 'OPERATIONAL DATA' },
+  einvoicerecords: { displayName: 'E-Invoice Records', schema: 'EInvoiceRecord', module: 'Accounts & Ledger', severity: 'OPERATIONAL DATA' },
+  ewaybillrecords: { displayName: 'E-Way Bill Records', schema: 'EWayBillRecord', module: 'Accounts & Ledger', severity: 'OPERATIONAL DATA' },
+  chartofaccounts: { displayName: 'Chart of Accounts', schema: 'ChartOfAccount', module: 'Accounts & Ledger', severity: 'CRITICAL MASTER' },
+  roles: { displayName: 'Roles & RBAC', schema: 'Role', module: 'Administration', severity: 'CRITICAL MASTER' },
+  approvalrequests: { displayName: 'Approval Requests', schema: 'ApprovalRequest', module: 'Administration', severity: 'OPERATIONAL DATA' },
+  automationevents: { displayName: 'Automation Events', schema: 'AutomationEvent', module: 'Administration', severity: 'TRANSIENT LOG' },
+  automationexecutions: { displayName: 'Automation Executions', schema: 'AutomationExecution', module: 'Administration', severity: 'TRANSIENT LOG' },
+  automationtasks: { displayName: 'Automation Tasks', schema: 'AutomationTask', module: 'Administration', severity: 'OPERATIONAL DATA' },
+  backgroundjobs: { displayName: 'Background Jobs', schema: 'BackgroundJob', module: 'Administration', severity: 'TRANSIENT LOG' },
+  notifications: { displayName: 'Notifications', schema: 'Notification', module: 'Administration', severity: 'TRANSIENT LOG' },
+  dismisseddispatches: { displayName: 'Dismissed Dispatches', schema: 'DismissedDispatch', module: 'Logistics & Dispatch', severity: 'TRANSIENT LOG' },
   dispatchorders: { displayName: 'Dispatch Shipments', schema: 'DispatchOrder', module: 'Logistics & Dispatch', severity: 'OPERATIONAL DATA' },
   couriers: { displayName: 'Couriers & Carriers', schema: 'Courier', module: 'Logistics & Dispatch', severity: 'OPERATIONAL DATA' },
   vehicles: { displayName: 'Delivery Vehicles', schema: 'Vehicle', module: 'Logistics & Dispatch', severity: 'OPERATIONAL DATA' },
@@ -121,33 +159,80 @@ const KNOWN_COLLECTIONS = {
 
 // Collections considered strictly transactional for factory wipe
 const TRANSACTIONAL_COLLECTIONS = [
+  // Sales, CRM & POS
   'orders',
   'order_timelines',
   'invoices',
   'payments',
   'refunds',
   'salesreturns',
+  'salescreditnotes',
   'salessnapshots',
   'quotations',
   'enquiries',
+  'followups',
+  'possessions',
+
+  // Purchase & Inventory
   'purchaseorders',
   'purchasebills',
+  'purchaseinvoices',
+  'purchasedebitnotes',
+  'purchaserequisitions',
+  'purchasereturns',
   'grns',
+  'goodsreceipts',
   'inventoryadjustments',
+  'inventoryitembalances',
+  'inventorymovements',
+  'stockitems',
+  'stockadjustments',
+  'stockreservations',
+  'stocktransfers',
+
+  // Production & Manufacturing
+  'productioncards',
+  'productionmaterialrequirements',
+  'manufacturingproductionlinks',
+  'materialissues',
+  'materialreturns',
+  'productionconsumptions',
+  'productioncostsheets',
+  'productionscraps',
+  'finishedgoodsreceipts',
+
+  // Accounts, Accounting & GST
   'expenses',
+  'incomerecords',
   'accounttransactions',
   'account_transactions',
+  'journalentries',
+  'journalentrylines',
+  'bankreconciliations',
+  'gstledgerentries',
+  'gstr2brecords',
+  'gstreturns',
+  'einvoicerecords',
+  'ewaybillrecords',
+
+  // Dispatch, Installation & Service
   'dispatchorders',
+  'dismisseddispatches',
   'installationorders',
-  'productioncards',
-  'configurations',
-  'auditlogs',
-  'excel_import_logs',
-  'importlogs',
   'complaints',
   'warrantycards',
   'amcs',
-  'followups'
+
+  // Automation & System Logs
+  'approvalrequests',
+  'automationevents',
+  'automationexecutions',
+  'automationtasks',
+  'backgroundjobs',
+  'notifications',
+  'auditlogs',
+  'excel_import_logs',
+  'importlogs'
 ];
 
 function formatDisplayName(name) {
@@ -223,12 +308,14 @@ export class DatabaseService {
     
     await collection.deleteMany({});
 
-    await AuditLog.create({
-      action: 'Collection Wiped',
-      module: 'Database Administration',
-      user,
-      details: `Purged ${countBefore} documents from collection '${collectionName}'`
-    });
+    if (collectionName.toLowerCase() !== 'auditlogs') {
+      await AuditLog.create({
+        action: 'Collection Wiped',
+        module: 'Database Administration',
+        user,
+        details: `Purged ${countBefore} documents from collection '${collectionName}'`
+      });
+    }
 
     return {
       collection: collectionName,
@@ -251,18 +338,24 @@ export class DatabaseService {
     }
 
     const collections = await db.listCollections().toArray();
-    const existingColNames = collections.map((c) => c.name);
+    const existingColMap = new Map();
+    for (const c of collections) {
+      existingColMap.set(c.name.toLowerCase(), c.name);
+    }
 
     const report = [];
+    const wipedSet = new Set();
     let totalWiped = 0;
 
-    for (const name of TRANSACTIONAL_COLLECTIONS) {
-      if (existingColNames.includes(name)) {
-        const col = db.collection(name);
+    for (const target of TRANSACTIONAL_COLLECTIONS) {
+      const actualName = existingColMap.get(target.toLowerCase());
+      if (actualName && !wipedSet.has(actualName)) {
+        wipedSet.add(actualName);
+        const col = db.collection(actualName);
         const count = await col.countDocuments();
         if (count > 0) {
           await col.deleteMany({});
-          report.push({ collection: name, count });
+          report.push({ collection: actualName, count });
           totalWiped += count;
         }
       }
