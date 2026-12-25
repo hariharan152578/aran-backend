@@ -301,7 +301,12 @@ export async function runExcelEngine(template, payload = {}) {
     }
     if (wNoCol) {
       const addr = columnToLetter(wNoCol) + row;
-      if (!ws[addr]?.f) ws[addr] = { t: 'n', v: i + 1 };
+      if (!ws[addr]?.f) {
+        const rawLabel = String(win.sourceLabel || win.wNo || '').trim();
+        const numMatch = rawLabel.match(/^w?(\d+)$/i);
+        const val = numMatch ? Number(numMatch[1]) : (rawLabel || (i + 1));
+        ws[addr] = typeof val === 'number' ? { t: 'n', v: val } : { t: 's', v: val };
+      }
     }
     if (widthCol) {
       const addr = columnToLetter(widthCol) + row;
