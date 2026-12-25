@@ -424,7 +424,7 @@ router.post('/payments', async (req, res) => {
             customerName: actualPartyName || (typeof order.party === 'string' ? order.party : (order.party?.name || 'Customer')),
             amount: totalOrdAmt || itemAmt,
             amountReceived: itemAmt,
-            status: order.paymentStatus,
+            status: order.paymentStatus === 'Partial Paid' ? 'Partially Paid' : (order.paymentStatus || 'Unpaid'),
             dueDate: new Date(Date.now() + 15 * 86400000),
             paymentMethod: actualMode
           });
