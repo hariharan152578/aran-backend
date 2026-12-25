@@ -559,6 +559,9 @@ router.put('/payments/:id', async (req, res) => {
     if (!payment) return res.status(404).json({ error: 'Payment not found' });
 
     const {
+      amountReceived,
+      discount,
+      settledInvoices,
       paymentDate,
       paymentMode,
       paymentMethod,
@@ -567,12 +570,74 @@ router.put('/payments/:id', async (req, res) => {
       referenceNumber
     } = req.body;
 
+    // If amount or allocations changed, reverse previous settledInvoices first
+    if (amountReceived !== undefined || Array.isArray(settledInvoices)) {
+      if (Array.isArray(payment.settledInvoices) && payment.settledInvoices.length > 0) {
+        for (const oldItem of payment.settledInvoices) {
+          const oldAmt = Number(oldItem.amountReceived) || 0;
+          if (oldAmt <= 0) continue;
+          if (oldItem.orderId) {
+            const ord = await Order.findById(oldItem.orderId);
+            if (ord) {
+              ord.amountPaid = Math.max(0, (Number(ord.amountPaid) || 0) - oldAmt);
+              const totalOrd = Number(ord.totalAmount || ord.amount || 0);
+              ord.paymentStatus = (ord.amountPaid >= totalOrd && totalOrd > 0) ? 'Paid' : (ord.amountPaid > 0 ? 'Partial Paid' : 'Unpaid');
+              await ord.save();
+            }
+          }
+          if (oldItem.invoiceId) {
+            const inv = await Invoice.findById(oldItem.invoiceId);
+            if (inv) {
+              inv.amountReceived = Math.max(0, (Number(inv.amountReceived) || 0) - oldAmt);
+              inv.status = (inv.amountReceived >= inv.amount && inv.amount > 0) ? 'Paid' : (inv.amountReceived > 0 ? 'Partially Paid' : 'Unpaid');
+              await inv.save();
+            }
+          }
+        }
+      }
+
+      if (amountReceived !== undefined) {
+        const newAmt = Number(amountReceived) || 0;
+        payment.amountReceived = newAmt;
+        payment.amountPaid = newAmt;
+      }
+      if (discount !== undefined) {
+        payment.discount = Number(discount) || 0;
+      }
+      if (Array.isArray(settledInvoices)) {
+        const nextSettled = [];
+        for (const item of settledInvoices) {
+          const itemAmt = Number(item.amountReceived) || 0;
+          if (itemAmt <= 0) continue;
+          if (item.orderId) {
+            const ord = await Order.findById(item.orderId);
+            if (ord) {
+              ord.amountPaid = (Number(ord.amountPaid) || 0) + itemAmt;
+              const totalOrd = Number(ord.totalAmount || ord.amount || 0);
+              ord.paymentStatus = (ord.amountPaid >= totalOrd && totalOrd > 0) ? 'Paid' : (ord.amountPaid > 0 ? 'Partial Paid' : 'Unpaid');
+              await ord.save();
+            }
+          }
+          if (item.invoiceId) {
+            const inv = await Invoice.findById(item.invoiceId);
+            if (inv) {
+              inv.amountReceived = (Number(inv.amountReceived) || 0) + itemAmt;
+              inv.status = (inv.amountReceived >= inv.amount && inv.amount > 0) ? 'Paid' : (inv.amountReceived > 0 ? 'Partially Paid' : 'Unpaid');
+              await inv.save();
+            }
+          }
+          nextSettled.push(item);
+        }
+        payment.settledInvoices = nextSettled;
+      }
+    }
+
     if (paymentDate) payment.paymentDate = new Date(paymentDate);
     if (paymentMode || paymentMethod) {
       payment.paymentMode = paymentMode || paymentMethod;
       payment.paymentMethod = paymentMode || paymentMethod;
     }
-    if (paymentReceivedIn) payment.paymentReceivedIn = paymentReceivedIn;
+    if (paymentReceivedIn !== undefined) payment.paymentReceivedIn = paymentReceivedIn;
     if (notes !== undefined) payment.notes = notes;
     if (referenceNumber !== undefined) payment.referenceNumber = referenceNumber;
 
@@ -582,7 +647,9 @@ router.put('/payments/:id', async (req, res) => {
     const updateFields = {};
     if (payment.paymentDate) updateFields.date = payment.paymentDate;
     if (payment.paymentMode) updateFields.mode = payment.paymentMode;
-    if (payment.notes) updateFields.remarks = payment.notes;
+    if (payment.paymentReceivedIn) updateFields.accountName = payment.paymentReceivedIn;
+    if (payment.amountReceived !== undefined) updateFields.amount = Number(payment.amountReceived) || 0;
+    if (payment.notes !== undefined) updateFields.remarks = payment.notes;
     await AccountTransaction.updateMany({ referencePaymentId: payment._id }, { $set: updateFields });
 
     res.json(payment);
