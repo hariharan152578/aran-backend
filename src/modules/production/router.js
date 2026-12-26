@@ -549,16 +549,35 @@ router.post('/cards', async (req, res) => {
     if (processedMeasurements.groups && Array.isArray(processedMeasurements.groups) && processedMeasurements.groups.length > 0) {
       for (const grp of processedMeasurements.groups) {
         let grpTemplate = null;
-        const gTId = grp.templateId || grp.templateCode || grp.templateName;
-        if (gTId) {
-          if (mongoose.Types.ObjectId.isValid(gTId)) {
-            grpTemplate = await Template.findById(gTId);
-          }
-          if (!grpTemplate) {
-            grpTemplate = await Template.findOne({ code: gTId }) || await Template.findOne({ name: gTId });
-          }
+        const rawGId = grp.templateId && mongoose.Types.ObjectId.isValid(grp.templateId) ? grp.templateId : null;
+        const rawGCode = (grp.templateCode && grp.templateCode !== 'GRID-ITEM' && grp.templateCode !== 'STD-TWIN') ? String(grp.templateCode).trim() : '';
+        const rawGName = grp.templateName ? String(grp.templateName).trim() : '';
+
+        if (rawGId) {
+          grpTemplate = await Template.findById(rawGId);
         }
-        if (!grpTemplate && template) grpTemplate = template;
+        if (!grpTemplate && rawGCode) {
+          grpTemplate = await Template.findOne({ code: rawGCode });
+        }
+        if (!grpTemplate && rawGName) {
+          const escaped = rawGName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+          grpTemplate = await Template.findOne({
+            $or: [
+              { name: rawGName },
+              { name: new RegExp(`^${escaped}$`, 'i') },
+              { code: rawGName }
+            ]
+          });
+        }
+        // Only fall back to top-level card template if this is a single-group card or the group has no identity
+        if (!grpTemplate && template && (processedMeasurements.groups.length === 1 || (!rawGId && !rawGCode && !rawGName))) {
+          grpTemplate = template;
+        }
+        if (grpTemplate) {
+          grp.templateId = grpTemplate._id;
+          if (!grp.templateCode || grp.templateCode === 'GRID-ITEM') grp.templateCode = grpTemplate.code || '';
+          if (!grp.templateName) grp.templateName = grpTemplate.name || '';
+        }
 
         const cleanGrpInputs = (() => {
           if (!grp.inputs || typeof grp.inputs !== 'object') return {};
